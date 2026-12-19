@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>paper-extract</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+<script src="https://cdn.jsdelivr.net/npm/marked@12/marked.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
+<script src="data.js"></script>
+<style>
+  body { font: 14px/1.45 -apple-system, BlinkMacSystemFont, sans-serif; margin: 0; color: #222; }
+  header { position: sticky; top: 0; background: #fff; border-bottom: 1px solid #ddd; padding: .6rem 1rem; display: flex; gap: 1rem; align-items: center; z-index: 2; }
+  header h1 { font-size: 15px; margin: 0; font-weight: 600; flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  header label { white-space: nowrap; }
+  .page { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, .8fr); gap: .8rem; padding: 1rem; border-bottom: 3px solid #eee; }
+  .col h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: #666; margin: 0 0 .3rem; font-weight: 600; }
+  .col .body { border: 1px solid #ddd; padding: .5rem; height: 85vh; overflow: auto; background: #fcfcfc; }
+  .col img.pageimg { width: 100%; border: 1px solid #ddd; }
+  pre { white-space: pre-wrap; word-break: break-word; margin: 0; font: 12px/1.4 ui-monospace, monospace; }
+  .rendered table { border-collapse: collapse; font-size: 12px; } .rendered td, .rendered th { border: 1px solid #ccc; padding: 2px 4px; }
+  figure { margin: 0 0 1rem; } figure img { width: 100%; border: 1px solid #ddd; background: #fff; }
+  figcaption { font-size: 12px; color: #444; }
+  .empty { color: #888; font-style: italic; }
+</style></head><body>
+<header><a href="../index.html">← all papers</a><h1 id="title"></h1>
+  <label>Text <select id="view"><option value="rendered">rendered</option><option value="raw">raw Markdown</option></select></label>
+  <label>Page <select id="pagesel"><option value="all">all</option></select></label>
+</header>
+<main id="main"></main>
+<script>
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
+document.getElementById("title").textContent = `${DATA.title} · ${DATA.pages.length} pages · Marker ${DATA.mode}`;
+const sel = document.getElementById("pagesel");
+for (const p of DATA.pages) sel.add(new Option(p.page, p.page));
+function render() {
+  const view = document.getElementById("view").value, which = sel.value, main = document.getElementById("main");
+  main.innerHTML = "";
+  for (const p of DATA.pages) {
+    if (which !== "all" && +which !== p.page) continue;
+    const row = document.createElement("section");
+    row.className = "page";
+    const label = p.label ? ` (printed “${esc(p.label)}”)` : "";
+    row.innerHTML = `<div class="col"><h2>Page ${p.page}${label}${p.ocr ? " · OCR" : ""}</h2><div class="body">${p.img ? `<img class="pageimg" loading="lazy" src="${p.img}">` : '<p class="empty">PDF not found</p>'}</div></div>`;
+    const text = document.createElement("div");
+    text.className = "col";
+    text.innerHTML = `<h2>Text · ${p.text.length} chars</h2>`;
+    const body = document.createElement("div");
+    body.className = "body";
+    if (!p.text.trim()) body.innerHTML = '<p class="empty">no text</p>';
+    else if (view === "rendered") {
+      body.classList.add("rendered");
+      body.innerHTML = marked.parse(p.text);
+      try { renderMathInElement(body, { delimiters: [{left: "$$", right: "$$", display: true}, {left: "$", right: "$", display: false}], throwOnError: false }); } catch (e) {}
+    } else { const pre = document.createElement("pre"); pre.textContent = p.text; body.appendChild(pre); }
+    text.appendChild(body);
+    row.appendChild(text);
+    const figs = document.createElement("div");
+    figs.className = "col";
+    figs.innerHTML = `<h2>Figures and tables · ${p.figures.length}</h2><div class="body">` + (p.figures.length ? p.figures.map(f =>
+      `<figure><a href="${f.img}" target="_blank"><img loading="lazy" src="${f.img}"></a><figcaption><b>${esc(f.label || "no label")}</b> · <code>${esc(f.id)}</code>` +
+      (f.table_text ? `<details><summary>table as Markdown</summary><pre>${esc(f.table_text)}</pre></details>` : "") + `</figcaption></figure>`).join("")
+      : '<p class="empty">none</p>') + "</div>";
+    row.appendChild(figs);
+    main.appendChild(row);
+  }
+}
+document.getElementById("view").onchange = render;
+sel.onchange = () => { history.replaceState(null, "", sel.value === "all" ? "#" : `#p${sel.value}`); render(); };
+const m = location.hash.match(/^#p(\d+)$/);  // link straight to a page: index.html#p3
+if (m && DATA.pages.some(p => p.page === +m[1])) sel.value = m[1];
+render();
+</script></body></html>
